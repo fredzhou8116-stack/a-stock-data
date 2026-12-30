@@ -19,7 +19,7 @@ WATCHLIST = [
 ]
 
 def parse_quote(symbol: str, payload: str, kind: str) -> dict:
-    match = re.search(r'="(.*?)";?\s*, payload.strip())
+    match = re.search(r'="(.*?)";?\s*$', payload.strip())
     if not match:
         raise ValueError("Unrecognized quote response for " + symbol)
     fields = match.group(1).split("~")
