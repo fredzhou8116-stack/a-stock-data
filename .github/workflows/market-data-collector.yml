@@ -4,6 +4,12 @@ on:
     paths:
       - "website/**"
       - ".github/workflows/market-data-collector.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "website/collector.py"
+      - "website/test_collector.py"
+      - ".github/workflows/market-data-collector.yml"
   workflow_dispatch:
   schedule:
     # 09:00-15:00 China Standard Time (UTC+8), weekdays; GitHub cron may be delayed.
@@ -33,7 +39,7 @@ jobs:
         if: github.event_name != 'pull_request'
         run: python website/collector.py
       - name: Commit market snapshot
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: |
           if git diff --quiet -- website/data/market.json; then
             echo "No market data changes."
