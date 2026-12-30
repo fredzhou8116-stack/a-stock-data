@@ -166,6 +166,80 @@ def parse_response(response_text: str, expected: dict) -> tuple[dict, list[str]]
     return records, errors
 
 
+
+def parse_sina_quotes(response_text: str, expected: dict) -> tuple[dict, list[str]]:
+    """Parse Sina's independent comma-separated quote snapshot."""
+    records = {}
+    errors = []
+    for match in re.finditer(r'var\\s+hq_str_([A-Za-z0-9]+)="([^"]*)";?', response_text):
+        symbol = match.group(1)
+        if symbol not in expected:
+            continue
+        fields = match.group(2).split(",")
+        try:
+            if len(fields) < 32 or not fields[0].strip():
+                raise ValueError("Incomplete Sina fields")
+            def val(index):
+                value = float(fields[index].strip())
+                if not math.isfinite(value):
+                    raise ValueError("Non-finite Sina field")
+                return value
+            row = {
+                "name": fields[0].strip(),
+                "price": val(3),
+                "prev_close": val(2),
+                "open": val(1),
+                "high": val(4),
+                "low": val(5),
+                "volume": val(8),
+                "amount": val(9),
+                "quote_date": fields[30].strip(),
+                "quote_clock": fields[31].strip(),
+            }
+            if row["price"] <= 0 or row["prev_close"] <= 0:
+                raise ValueError("Invalid Sina price")
+            if row["high"] <= 0 or row["low"] <= 0 or row["high"] < row["low"]:
+                raise ValueError("Invalid Sina high/low")
+            records[symbol] = row
+        except (ValueError, IndexError) as exc:
+            errors.append(symbol + ": " + str(exc))
+    return records, errors
+
+
+def verify_with_sina(tencent_records: dict, sina_records: dict) -> dict:
+    """Annotate Tencent rows; secondary-source failure never silently overwrites primary data."""
+    matched = 0
+    mismatched = []
+    unavailable = []
+    for symbol, primary in tencent_records.items():
+        secondary = sina_records.get(symbol)
+        if not secondary:
+            primary["cross_check"] = "unavailable"
+            unavailable.append(symbol)
+            continue
+        fields = ("price", "prev_close", "high", "low")
+        diffs = {}
+        for field in fields:
+            a = float(primary[field])
+            b = float(secondary[field])
+            tolerance = max(0.02, abs(a) * 0.0002)
+            if abs(a - b) > tolerance:
+                diffs[field] = {"tencent": a, "sina": b}
+        if diffs:
+            primary["cross_check"] = "mismatch"
+            primary["cross_check_details"] = diffs
+            mismatched.append(symbol)
+        else:
+            primary["cross_check"] = "matched"
+            matched += 1
+    return {
+        "source": "新浪财经公开行情接口",
+        "status": "mismatch" if mismatched else "partial" if unavailable else "matched",
+        "matched_count": matched,
+        "mismatched_symbols": mismatched,
+        "unavailable_symbols": unavailable,
+    }
+
 def collect_quotes(session: requests.Session | None = None) -> dict:
     client = session or build_session()
     expected = {item["code"]: item for item in WATCHLIST}
@@ -207,13 +281,32 @@ def collect_quotes(session: requests.Session | None = None) -> dict:
             + ", ".join(missing) + (". Diagnostics: " + details if details else "")
         )
 
+    # Cross-check Tencent's primary quote against Sina. If Sina is blocked or
+    # unavailable, retain validated Tencent data but report that verification gap.
+    sina_records = {}
+    sina_errors = []
+    try:
+        sina_response = client.get(
+            "https://hq.sinajs.cn/list=" + ",".join(expected),
+            headers={"Referer": "https://finance.sina.com.cn/"},
+            timeout=(10, 25),
+        )
+        sina_response.raise_for_status()
+        sina_response.encoding = "gb18030"
+        sina_records, sina_errors = parse_sina_quotes(sina_response.text, expected)
+    except requests.RequestException as exc:
+        sina_errors.append("Sina request failed: " + str(exc))
+    cross_check = verify_with_sina(records, sina_records)
+
     stocks = [records[x["code"]] for x in WATCHLIST if x["kind"] == "stock"]
     indices = [records[x["code"]] for x in WATCHLIST if x["kind"] == "index"]
     return {
         "status": "ok",
         "source": "腾讯财经公开行情接口",
-        "fetched_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
-        "note": "12/12 个观察标的均通过字段、价格和腾讯字段30时间校验。quote_time 为腾讯行情源提供的更新时间，不等同于交易所成交时间；fetched_at 为采集任务时间。",
+        "fetched_at": datetime.now(SHANGHAI_TZ).isoformat(timespec="seconds"),
+        "cross_check": cross_check,
+        "cross_check_errors": sina_errors[:12],
+        "note": "腾讯主行情12/12条通过字段与价格校验；同时尝试新浪独立交叉核验。交叉核验结果见 cross_check；新浪不可用或不一致时不会覆盖腾讯数据。quote_time 为行情源更新时间，不等同于交易所成交时间。",
         "record_count": len(records),
         "expected_count": len(WATCHLIST),
         "missing_symbols": [],
