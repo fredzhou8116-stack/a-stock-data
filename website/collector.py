@@ -122,7 +122,7 @@ def main() -> int:
         "record_count":len(records),"expected_count":len(WATCHLIST),"indices":indices,"stocks":stocks
     }
     DATA_FILE.parent.mkdir(parents=True,exist_ok=True)
-    DATA_FILE.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+"\\n",encoding="utf-8")
+    DATA_FILE.write_text(json.dumps(payload,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print("Collected " + str(len(records)) + "/" + str(len(WATCHLIST)) + " quote records")
     if not stocks:
         raise RuntimeError("No stock quotes parsed; refusing to publish empty stock data")
