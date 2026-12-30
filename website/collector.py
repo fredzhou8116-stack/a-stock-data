@@ -56,7 +56,7 @@ def build_session() -> requests.Session:
 def extract_fields(symbol: str, payload: str) -> list[str]:
     match = re.search(r'v_' + re.escape(symbol) + r'="([^"]*)"', payload)
     if not match:
-        match = re.search(r'="([^"]*)";?\\s*$', payload.strip())
+        match = re.search(r'="([^"]*)";?\s*$', payload.strip())
     if not match:
         raise ValueError("Unrecognized quote response for " + symbol)
     fields = match.group(1).split("~")
@@ -69,9 +69,9 @@ def parse_quote_time(value: str) -> datetime:
     """Tencent field 30 is a provider update timestamp in China Standard Time."""
     raw = value.strip()
     try:
-        if re.fullmatch(r"\\d{14}", raw):
+        if re.fullmatch(r"\d{14}", raw):
             return datetime.strptime(raw, "%Y%m%d%H%M%S").replace(tzinfo=SHANGHAI_TZ)
-        if re.fullmatch(r"\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}", raw):
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}", raw):
             return datetime.strptime(raw.replace("T", " "), "%Y-%m-%d %H:%M:%S").replace(tzinfo=SHANGHAI_TZ)
     except ValueError as exc:
         raise ValueError("Invalid Tencent quote timestamp: " + raw) from exc
@@ -228,7 +228,7 @@ def main() -> int:
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     temporary_file = DATA_FILE.with_suffix(".json.tmp")
     temporary_file.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     temporary_file.replace(DATA_FILE)
     print(
