@@ -40,8 +40,8 @@ BASE_FIELD = {
     "volume": 6,
 }
 TIME_PATTERNS = (
-    re.compile(r"^\\d{14}$"),
-    re.compile(r"^\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2}:\\d{2}$"),
+    re.compile(r"^\d{14}$"),
+    re.compile(r"^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$"),
 )
 
 
@@ -65,7 +65,7 @@ def extract_fields(symbol: str, payload: str) -> list[str]:
     match = re.search(r'v_' + re.escape(symbol) + r'="([^"]*)"', payload)
     if not match:
         # Also accept a single-symbol response whose variable name is omitted by a proxy.
-        match = re.search(r'="([^"]*)";?\\s*$', payload.strip())
+        match = re.search(r'="([^"]*)";?\s*$', payload.strip())
     if not match:
         raise ValueError("Unrecognized quote response for " + symbol)
     fields = match.group(1).split("~")
@@ -231,7 +231,7 @@ def main() -> int:
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     temporary_file = DATA_FILE.with_suffix(".json.tmp")
     temporary_file.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
     temporary_file.replace(DATA_FILE)
     print(
