@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="A股实时行情与市场观察面板"><title>A股行情中心</title><link rel="stylesheet" href="./styles.css"></head>
+<body>
+<header class="topbar"><div class="brand"><span class="brand-mark">A</span><div><strong>A股行情中心</strong><small>独立行情数据网站 · 数据驱动</small></div></div><div class="top-actions"><span id="market-status" class="status"><i></i> 正在读取行情</span><button id="refresh" class="refresh">刷新数据</button></div></header>
+<main class="shell">
+<section class="hero"><div><p class="eyebrow">MARKET OVERVIEW</p><h1>市场行情总览</h1><p class="muted">沪深市场指数、重点个股与数据源状态集中查看</p></div><div class="updated">数据更新时间<strong id="updated-at">--</strong><small id="data-note">等待行情文件</small></div></section>
+<section id="indices" class="index-grid" aria-label="主要指数"></section>
+<section class="panel"><div class="panel-head"><div><h2>个股行情</h2><p>当前版本先展示可验证的重点股票行情，后续扩展全市场检索</p></div><input id="search" type="search" placeholder="搜索代码或名称" aria-label="搜索代码或名称"></div>
+<div class="table-wrap"><table><thead><tr><th>代码</th><th>名称</th><th class="num">最新价</th><th class="num">涨跌幅</th><th class="num">今开</th><th class="num">最高</th><th class="num">最低</th><th>行情时间</th></tr></thead><tbody id="stocks"><tr><td colspan="8" class="empty">正在加载行情数据…</td></tr></tbody></table></div></section>
+<section class="bottom-grid"><article class="panel"><div class="panel-head"><div><h2>数据源状态</h2><p>展示采集程序最后一次执行结果</p></div></div><div id="source-status" class="source-list"><span class="muted">等待数据</span></div></article>
+<article class="panel"><div class="panel-head"><div><h2>使用说明</h2><p>数据口径与当前版本边界</p></div></div><ul class="notes"><li>行情来源：腾讯财经公开行情接口。</li><li>自动采集计划：交易日每5分钟运行一次；GitHub Actions 调度可能延迟。</li><li>非交易时段显示最近一次成功采集结果，不代表实时成交价。</li><li>本页为行情展示工具，不提供买卖建议，也不会自动下单。</li></ul></article></section>
+<footer>仅供行情观察与技术验证 · 请以交易所及券商交易终端数据为准。</footer></main><script src="./app.js" defer></script></body></html>
