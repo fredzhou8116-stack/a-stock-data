@@ -31,6 +31,22 @@ WATCHLIST = [
     {"code": "sz000858", "kind": "stock"},
 ]
 
+# Tencent qt.gtimg.cn A-share field positions. The quote payload contains
+# order-book fields between the basic quote and the daily statistics.
+FIELD = {
+    "name": 1,
+    "code": 2,
+    "price": 3,
+    "prev_close": 4,
+    "open": 5,
+    "volume": 6,
+    "quote_time": 30,
+    "change": 31,
+    "change_pct": 32,
+    "high": 33,
+    "low": 34,
+}
+
 
 def build_session() -> requests.Session:
     """Retry transient network/server errors without retrying bad quote payloads."""
@@ -58,40 +74,66 @@ def parse_quote(symbol: str, payload: str, kind: str) -> dict:
     if not match:
         raise ValueError("Unrecognized quote response for " + symbol)
     fields = match.group(1).split("~")
-    if len(fields) < 14:
-        raise ValueError("Incomplete quote response for " + symbol + ": " + str(len(fields)))
+    if len(fields) <= FIELD["low"]:
+        raise ValueError(
+            "Incomplete Tencent quote fields for " + symbol + ": " + str(len(fields))
+        )
 
-    def number(index: int):
+    def number(field_name: str):
         try:
-            value = float(fields[index].strip())
+            value = float(fields[FIELD[field_name]].strip())
             return value if math.isfinite(value) else None
         except (ValueError, IndexError):
             return None
 
-    code = fields[2].strip() or symbol[-6:]
+    code = fields[FIELD["code"]].strip()
     if code != symbol[-6:]:
         raise ValueError("Code mismatch for " + symbol + ": " + code)
-    price, prev_close = number(3), number(4)
-    high, low = number(12), number(13)
-    if not fields[1].strip():
+
+    name = fields[FIELD["name"]].strip()
+    price = number("price")
+    prev_close = number("prev_close")
+    open_price = number("open")
+    volume = number("volume")
+    change = number("change")
+    change_pct = number("change_pct")
+    high = number("high")
+    low = number("low")
+
+    if not name:
         raise ValueError("Missing security name for " + symbol)
     if price is None or price <= 0 or prev_close is None or prev_close <= 0:
         raise ValueError("Invalid price/previous close for " + symbol)
     if high is None or low is None or high <= 0 or low <= 0 or high < low:
         raise ValueError("Invalid high/low for " + symbol)
+    if not (low - 0.000001 <= price <= high + 0.000001):
+        raise ValueError("Current price outside high/low range for " + symbol)
+    if change is None or change_pct is None:
+        raise ValueError("Missing change fields for " + symbol)
+
+    calculated_change = price - prev_close
+    calculated_pct = calculated_change / prev_close * 100
+    if abs(change - calculated_change) > max(0.03, price * 0.0005):
+        raise ValueError("Change amount inconsistent with prices for " + symbol)
+    if abs(change_pct - calculated_pct) > 0.15:
+        raise ValueError("Change percent inconsistent with prices for " + symbol)
+
+    quote_time = fields[FIELD["quote_time"]].strip() or None
+    if not quote_time:
+        raise ValueError("Missing quote time for " + symbol)
 
     return {
         "code": code,
         "symbol": symbol,
-        "name": fields[1].strip(),
+        "name": name,
         "kind": kind,
         "price": price,
         "prev_close": prev_close,
-        "open": number(5),
-        "volume": number(6),
-        "quote_time": fields[9].strip() or None,
-        "change": number(10),
-        "change_pct": number(11),
+        "open": open_price,
+        "volume": volume,
+        "quote_time": quote_time,
+        "change": change,
+        "change_pct": change_pct,
         "high": high,
         "low": low,
     }
@@ -120,24 +162,25 @@ def collect_quotes(session: requests.Session | None = None) -> dict:
         except ValueError as exc:
             errors.append(str(exc))
 
-    stocks = [records[x["code"]] for x in WATCHLIST if x["kind"] == "stock" and x["code"] in records]
-    indices = [records[x["code"]] for x in WATCHLIST if x["kind"] == "index" and x["code"] in records]
     missing = [item["code"] for item in WATCHLIST if item["code"] not in records]
-    if not stocks:
+    if missing:
+        details = "; ".join(errors[:5])
         raise RuntimeError(
-            "No valid stock quotes; refusing to replace the last published snapshot. "
-            + "; ".join(errors[:3])
+            "Incomplete or invalid quote batch; refusing to publish snapshot. "
+            "Missing: " + ", ".join(missing) + (". Errors: " + details if details else "")
         )
 
+    stocks = [records[x["code"]] for x in WATCHLIST if x["kind"] == "stock"]
+    indices = [records[x["code"]] for x in WATCHLIST if x["kind"] == "index"]
     return {
-        "status": "ok" if not missing else "partial",
+        "status": "ok",
         "source": "腾讯财经公开行情接口",
         "fetched_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
         "note": "采集时间为任务执行时间，不等于每只证券的报价时间；GitHub Actions 可能延迟，非交易时段显示最近一次成功行情。",
         "record_count": len(records),
         "expected_count": len(WATCHLIST),
-        "missing_symbols": missing,
-        "errors": errors[:10],
+        "missing_symbols": [],
+        "errors": [],
         "indices": indices,
         "stocks": stocks,
     }
@@ -147,7 +190,9 @@ def main() -> int:
     payload = collect_quotes()
     DATA_FILE.parent.mkdir(parents=True, exist_ok=True)
     temporary_file = DATA_FILE.with_suffix(".json.tmp")
-    temporary_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    temporary_file.write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
     temporary_file.replace(DATA_FILE)
     print(
         "Collected {}/{} quote records ({} stocks, {} indices)".format(
@@ -155,8 +200,6 @@ def main() -> int:
             len(payload["stocks"]), len(payload["indices"])
         )
     )
-    if payload["status"] == "partial":
-        print("Missing symbols: " + ", ".join(payload["missing_symbols"]))
     return 0
 
 
