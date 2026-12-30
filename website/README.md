@@ -25,3 +25,5 @@
     python -m http.server 8000 --directory website
 
 打开 http://localhost:8000。若尚未采集，页面会显示等待状态。
+
+<!-- CI trigger: validate quote field mapping changes in pull request. -->
