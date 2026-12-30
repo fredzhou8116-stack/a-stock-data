@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 from collector import parse_quote
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
-FIXED_NOW = datetime(2026, 12, 30, 15, 0, 0, tzinfo=SHANGHAI)
+FIXED_NOW = datetime(2026, 12, 30, 17, 0, 0, tzinfo=SHANGHAI)
 
 
 def make_tencent_payload(
@@ -64,7 +64,7 @@ class QuoteParserTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "in the future"):
             parse_quote(
                 "sh600519",
-                make_tencent_payload(quote_time="20261230150600"),
+                make_tencent_payload(quote_time="20261230170600"),
                 "stock",
                 now=FIXED_NOW,
             )
