@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from collector import parse_quote
+from collector import parse_quote, parse_sina_quotes, verify_with_sina
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 FIXED_NOW = datetime(2026, 12, 30, 17, 0, 0, tzinfo=SHANGHAI)
@@ -111,6 +111,37 @@ class QuoteParserTests(unittest.TestCase):
                 "stock",
                 now=FIXED_NOW,
             )
+
+    def test_parses_sina_secondary_quote(self):
+        fields = ["贵州茅台", "1531.88", "1532.00", "1568.00", "1575.00", "1529.00"]
+        fields += ["0"] * (30 - len(fields))
+        fields += ["2026-12-30", "15:00:00", "00"]
+        raw = 'var hq_str_sh600519="' + ",".join(fields) + '";'
+        rows, errors = parse_sina_quotes(raw, {"sh600519": {"kind": "stock"}})
+        self.assertFalse(errors)
+        self.assertEqual(rows["sh600519"]["price"], 1568.0)
+        self.assertEqual(rows["sh600519"]["quote_clock"], "15:00:00")
+
+    def test_cross_source_match(self):
+        primary = {"sh600519": {"price": 1568.0, "prev_close": 1532.0, "high": 1575.0, "low": 1529.0}}
+        secondary = {"sh600519": {"price": 1568.0, "prev_close": 1532.0, "high": 1575.0, "low": 1529.0}}
+        result = verify_with_sina(primary, secondary)
+        self.assertEqual(result["status"], "matched")
+        self.assertEqual(primary["sh600519"]["cross_check"], "matched")
+
+    def test_cross_source_mismatch_is_flagged_not_overwritten(self):
+        primary = {"sh600519": {"price": 1568.0, "prev_close": 1532.0, "high": 1575.0, "low": 1529.0}}
+        secondary = {"sh600519": {"price": 1560.0, "prev_close": 1532.0, "high": 1575.0, "low": 1529.0}}
+        result = verify_with_sina(primary, secondary)
+        self.assertEqual(result["status"], "mismatch")
+        self.assertEqual(primary["sh600519"]["price"], 1568.0)
+        self.assertEqual(primary["sh600519"]["cross_check"], "mismatch")
+
+    def test_missing_secondary_source_is_reported(self):
+        primary = {"sh600519": {"price": 1568.0, "prev_close": 1532.0, "high": 1575.0, "low": 1529.0}}
+        result = verify_with_sina(primary, {})
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(primary["sh600519"]["cross_check"], "unavailable")
 
     def test_rejects_missing_timestamp(self):
         fields = [""] * 55
