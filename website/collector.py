@@ -171,7 +171,7 @@ def parse_sina_quotes(response_text: str, expected: dict) -> tuple[dict, list[st
     """Parse Sina's independent comma-separated quote snapshot."""
     records = {}
     errors = []
-    for match in re.finditer(r'var\\s+hq_str_([A-Za-z0-9]+)="([^"]*)";?', response_text):
+    for match in re.finditer(r'var\s+hq_str_([A-Za-z0-9]+)="([^"]*)";?', response_text):
         symbol = match.group(1)
         if symbol not in expected:
             continue
