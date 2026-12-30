@@ -45,14 +45,12 @@ def main() -> int:
     response.raise_for_status()
     response.encoding = "gbk"
     records = {}
-    for line in response.text.splitlines():
-        line=line.strip()
-        if not line or "=" not in line:
-            continue
-        symbol=line.split("=",1)[0].removeprefix("v_")
-        item=next((x for x in WATCHLIST if x["code"]==symbol),None)
+    for match in re.finditer(r'v_([A-Za-z0-9]+)="([^"]*)";?', response.text):
+        symbol = match.group(1)
+        item = next((x for x in WATCHLIST if x["code"] == symbol), None)
         if item:
-            records[symbol]=parse_quote(symbol,line,item["kind"])
+            raw = 'v_' + symbol + '="' + match.group(2) + '";'
+            records[symbol] = parse_quote(symbol, raw, item["kind"])
     if not records:
         raise RuntimeError("Tencent quote endpoint returned no matching records")
     stocks=[records[x["code"]] for x in WATCHLIST if x["kind"]=="stock" and x["code"] in records]
