@@ -1,0 +1,8 @@
+{
+  "status": "pending",
+  "source": "Tencent Finance",
+  "fetched_at": null,
+  "note": "等待 GitHub Actions 首次采集；当前文件不是实时行情。",
+  "indices": [],
+  "stocks": []
+}
